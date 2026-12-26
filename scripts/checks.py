@@ -1,7 +1,4 @@
-"""Compares the stored result of a scenario with the expected result (data/scenarios.json).
-
-Used by the local tests and by run_scenarios.py, so both check exactly the same things.
-"""
+# Compares the database with data/scenarios.json. Used by the local tests and run_scenarios.py.
 from collections import Counter
 
 from boto3.dynamodb.conditions import Key
@@ -22,7 +19,6 @@ def get_request(tables, registration_id):
 
 
 def get_items(tables, registration_id):
-    """{"SE4458-01": "APPROVED" or the first rejection code}"""
     items = tables["Registrations"].query(
         KeyConditionExpression=Key("registrationId").eq(registration_id) & Key("itemKey").begins_with("ITEM#"),
         ConsistentRead=True)["Items"]
@@ -42,7 +38,6 @@ def is_finished(tables, scenario):
 
 
 def actual_result(tables, scenario):
-    """The same fields as scenario["expected"], read from the database."""
     request = get_request(tables, scenario["registrationId"])
     actual = {"status": request["status"], "items": get_items(tables, scenario["registrationId"])}
     for field in ("notificationStatus", "duplicateAttempts", "failureError"):
@@ -61,7 +56,7 @@ def actual_result(tables, scenario):
 
 
 def consistency_errors(tables):
-    """Rules that must always hold, whatever the order of the requests was."""
+    # these must be true after any test
     errors = []
     enrolments = [e for e in scan_all(tables["Enrolments"], ConsistentRead=True) if "courseId" in e]
     per_section = Counter((e["courseId"], e["sectionId"]) for e in enrolments)

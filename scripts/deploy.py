@@ -1,10 +1,4 @@
-"""Packages the code and creates or updates the CloudFormation stack.
-
-python scripts/deploy.py --profile emir-admin
-python scripts/deploy.py --profile emir-admin --schedule off     (after the demo)
-
-Only boto3 is needed, no AWS CLI, SAM CLI or Docker.
-"""
+# python scripts/deploy.py --profile emir-admin [--schedule off]
 import hashlib
 import io
 import sys
@@ -17,7 +11,7 @@ from common import ROOT, parser, session, stack_outputs
 
 
 def zip_folder(folder):
-    """Zip with fixed timestamps, so that unchanged code gives the same bytes."""
+    # fixed date, otherwise the zip is different every time
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(folder.rglob("*")):
@@ -37,13 +31,13 @@ def build():
     digest = hashlib.sha256()
     for name in sorted(files):
         digest.update(name.encode() + files[name])
-    # New code gets a new folder name: that is how CloudFormation notices the change.
+    # new folder name when the code changes, otherwise CloudFormation doesn't update
     return f"code/{digest.hexdigest()[:12]}", files
 
 
 def artifact_bucket(aws, stack, region):
     account = aws.client("sts").get_caller_identity()["Account"]
-    # The hash keeps the account ID out of the bucket name.
+    # bucket names must be unique, hash so the account ID is not visible
     bucket = f"{stack}-artifacts-{hashlib.sha256((account + region).encode()).hexdigest()[:10]}"
     s3 = aws.client("s3")
     try:
@@ -75,10 +69,9 @@ def deploy(aws, stack, bucket, prefix, schedule_state):
         cloudformation.delete_stack(StackName=stack)
         cloudformation.get_waiter("stack_delete_complete").wait(StackName=stack)
         status = None
-    # A stack whose first change set was never executed has no resources yet.
     kind = "CREATE" if status in (None, "REVIEW_IN_PROGRESS") else "UPDATE"
 
-    # The SAM transform has to be deployed through a change set.
+    # SAM templates need a change set
     name = f"deploy-{int(time.time())}"
     cloudformation.create_change_set(
         StackName=stack,

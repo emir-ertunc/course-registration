@@ -1,4 +1,3 @@
-"""The mandatory scenarios T1-T12 (data/scenarios.json), executed through the workflow."""
 import json
 
 import pytest
@@ -35,7 +34,7 @@ def test_t10_permanent_failure_is_not_retried_and_can_be_sent_again(system):
     assert system.calls.count("enrol_courses") == 1
     assert "send_notification" not in system.calls
 
-    # The same registrationId is accepted again after a technical failure.
+    # now without the error, same ID
     body = json.loads((checks.DATA / "requests" / "T10-permanent-failure.json").read_text())
     del body["simulateFailure"]
     system.s3.put_object(Bucket="requests", Key="registrations/again.json", Body=json.dumps(body))
@@ -70,3 +69,12 @@ def test_malformed_json_is_stored_as_rejected(system):
     assert output["status"] == "REJECTED"
     assert output["registrationId"].startswith("INVALID-")
     assert system.request(output["registrationId"])["rejectionReasons"][0]["code"] == "INVALID_JSON"
+
+
+def test_closed_semester(system):
+    body = json.loads((checks.DATA / "requests" / "T01-valid.json").read_text())
+    body["semester"] = "2026-SPRING"
+    system.s3.put_object(Bucket="requests", Key="registrations/spring.json", Body=json.dumps(body))
+    event = {"detail": {"bucket": {"name": "requests"}, "object": {"key": "registrations/spring.json"}}}
+    system.wait(system.start(system.registration, event))
+    assert system.request("REG-1001")["rejectionReasons"][0]["code"] == "SEMESTER_NOT_OPEN"

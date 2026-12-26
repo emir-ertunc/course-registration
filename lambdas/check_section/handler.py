@@ -1,13 +1,9 @@
-"""Does the course section exist, and does it have a free place?
-
-This is an early check. The place is only taken in enrol_courses, which checks the
-capacity again inside the transaction.
-"""
 from regcommon.db import get_item, section_key
 from regcommon.errors import translate_aws_errors
 from regcommon.util import log, reason
 
 
+# only an early check, enrol_courses checks the capacity again
 @translate_aws_errors
 def handler(event, context):
     course_id, section_id = event["course"]["courseId"], event["course"]["sectionId"]

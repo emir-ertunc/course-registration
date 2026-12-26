@@ -1,19 +1,19 @@
-"""Error types. Step Functions matches the class names in Retry and Catch (ErrorEquals)."""
+# The class names are used in Retry and Catch in the workflow files.
 import functools
 
 from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
 
 
 class TransientServiceError(Exception):
-    """The operation may succeed if it is tried again (throttling, timeout...)."""
+    pass
 
 
 class PermanentServiceError(Exception):
-    """Trying again does not help. The workflow goes directly to its failure path."""
+    pass
 
 
 class ConcurrentUpdateError(Exception):
-    """Another request of the same student was committed after our schedule check."""
+    pass  # the student's schedule changed after check_schedule
 
 
 RETRYABLE_CODES = {
@@ -31,7 +31,6 @@ RETRYABLE_CODES = {
 
 
 def translate_aws_errors(handler):
-    """Turn temporary AWS errors into TransientServiceError so that the workflow retries them."""
 
     @functools.wraps(handler)
     def wrapper(event, context):

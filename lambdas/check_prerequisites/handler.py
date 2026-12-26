@@ -1,4 +1,3 @@
-"""Checks one course against the student's academic history."""
 from boto3.dynamodb.conditions import Key
 
 from regcommon.db import get_item, query_all
@@ -11,7 +10,7 @@ def handler(event, context):
     simulate_failure(event, "check-prerequisites")
     course_id = event["course"]["courseId"]
     course = get_item("COURSES", courseId=course_id)
-    # An unknown course is reported by check_section, which runs in parallel.
+    # if the course doesn't exist, check_section reports it
     prerequisites = course["prerequisites"] if course else []
 
     history = query_all("HISTORY", KeyConditionExpression=Key("studentId").eq(event["studentId"]))

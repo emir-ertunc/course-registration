@@ -13,18 +13,13 @@ def reason(code, message):
 
 
 def log(message, **fields):
-    """One JSON object per line, easy to filter in CloudWatch Logs Insights."""
     print(json.dumps({"message": message, **fields}, default=str))
 
 
 def simulate_failure(event, step):
-    """Fault injection for test scenarios T9 and T10.
-
-    A request file may contain
-      "simulateFailure": {"step": "check-tuition", "type": "TEMPORARY", "times": 2}
-    TEMPORARY fails for the first `times` attempts. The attempt number comes from the
-    Step Functions context object ($$.State.RetryCount), so nothing has to be stored.
-    """
+    # For T9 and T10. Example in the request file:
+    #   "simulateFailure": {"step": "check-tuition", "type": "TEMPORARY", "times": 2}
+    # retryCount comes from Step Functions ($$.State.RetryCount)
     fault = event.get("simulateFailure")
     if not fault or fault.get("step") != step:
         return

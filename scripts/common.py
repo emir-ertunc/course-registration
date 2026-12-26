@@ -1,4 +1,3 @@
-"""Helpers shared by the scripts: command line options, session, stack outputs."""
 import argparse
 import json
 from decimal import Decimal
@@ -29,7 +28,6 @@ def stack_outputs(aws, stack):
 
 
 def tables(aws, outputs):
-    """{"Students": <Table>, ...}"""
     dynamodb = aws.resource("dynamodb")
     return {name: dynamodb.Table(outputs[f"{name}Table"]) for name in TABLES}
 

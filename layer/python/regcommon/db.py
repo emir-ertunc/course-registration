@@ -1,4 +1,3 @@
-"""DynamoDB and S3 access. Table names come from environment variables."""
 import functools
 import os
 from decimal import Decimal
@@ -6,7 +5,7 @@ from decimal import Decimal
 import boto3
 from botocore.config import Config
 
-# Short timeouts: a hanging call should fail inside the Lambda timeout and be retried.
+# must be shorter than the Lambda timeout (10 s)
 AWS_CONFIG = Config(connect_timeout=2, read_timeout=4, retries={"max_attempts": 2, "mode": "standard"})
 
 REQUEST_KEY = "REQUEST"            # sort key of the request itself
@@ -29,12 +28,11 @@ def table_name(name):
 
 
 def table(name):
-    """name: STUDENTS, COURSES, SECTIONS, HISTORY, REGISTRATIONS, ENROLMENTS or SEMESTERS"""
     return dynamodb().Table(table_name(name))
 
 
 def query_all(name, **kwargs):
-    """Query all pages (one DynamoDB response is limited to 1 MB)."""
+    # one response is max 1 MB, so read all pages
     items = []
     while True:
         page = table(name).query(**kwargs)
@@ -50,7 +48,7 @@ def get_item(name, **key):
 
 
 def plain(value):
-    """DynamoDB returns numbers as Decimal, which json cannot serialize."""
+    # DynamoDB gives Decimal, json can't handle it
     if isinstance(value, list):
         return [plain(v) for v in value]
     if isinstance(value, dict):

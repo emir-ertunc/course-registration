@@ -1,4 +1,3 @@
-"""Combines the statistics into one report and writes it to the reports bucket."""
 import json
 import os
 
@@ -22,7 +21,7 @@ def handler(event, context):
     if event["registrations"]["totalProcessed"] == 0:
         report["note"] = "No registration requests were processed in this period."
 
-    # The execution start time makes the key stable: a retry overwrites its own file.
+    # start time of the execution, so a retry writes the same file
     timestamp = event["startedAt"].replace(":", "-")
     key = f"reports/{period['semester']}/{timestamp}.json"
     s3().put_object(

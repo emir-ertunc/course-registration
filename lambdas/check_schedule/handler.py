@@ -1,8 +1,3 @@
-"""Rules that need all courses together: repeated courses, timetable conflicts, credit limit.
-
-Courses are evaluated in the order of the request, so the student decides the priority.
-A rejected course uses no credits and blocks no time slot for the courses after it.
-"""
 from boto3.dynamodb.conditions import Key
 
 from regcommon.db import get_item, query_all
@@ -11,7 +6,7 @@ from regcommon.util import log, reason
 
 
 def overlap(slots_a, slots_b):
-    """Times are "HH:MM" strings. Back-to-back classes (10:30-12:20, 12:20-...) do not conflict."""
+    # times are "HH:MM" so comparing strings works
     return any(
         a["day"] == b["day"] and a["start"] < b["end"] and b["start"] < a["end"]
         for a in slots_a
@@ -19,6 +14,7 @@ def overlap(slots_a, slots_b):
     )
 
 
+# goes through the courses in the order of the request
 def evaluate(courses, enrolments, max_credits):
     taken = [{"courseId": e["courseId"], "timetable": e["timetable"], "existing": True} for e in enrolments]
     credits = sum(e["credits"] for e in enrolments)
@@ -57,8 +53,7 @@ def handler(event, context):
         for check in event["courseChecks"]
     ]
 
-    # The version is read before the enrolments. If another request of this student is
-    # committed after this line, enrol_courses sees a different version and we start again.
+    # read the version BEFORE the enrolments, enrol_courses checks that it didn't change
     schedule = get_item("ENROLMENTS", studentId=student_id, enrolmentKey=f"{semester}#VERSION")
     enrolments = query_all(
         "ENROLMENTS",

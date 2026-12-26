@@ -1,4 +1,3 @@
-"""T13: content of the summary report. The schedule itself is tested on AWS."""
 import json
 
 

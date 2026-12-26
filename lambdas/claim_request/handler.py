@@ -1,4 +1,3 @@
-"""Creates the request record. Only one execution can claim a registrationId."""
 from botocore.exceptions import ClientError
 
 from regcommon.db import REQUEST_KEY, get_item, table
@@ -24,8 +23,7 @@ def handler(event, context):
                 "executionId": execution_id,
                 "duplicateAttempts": 0,
             },
-            # New request, or our own retried call, or a request that failed for a
-            # technical reason and was uploaded again.
+            # new ID, or a retry of this execution, or an old request that FAILED
             ConditionExpression="attribute_not_exists(registrationId) OR executionId = :me OR #status = :failed",
             ExpressionAttributeNames={"#status": "status"},
             ExpressionAttributeValues={":me": execution_id, ":failed": "FAILED"},
@@ -48,7 +46,6 @@ def duplicate(registration_id, content_hash):
     result = {
         "isDuplicate": True,
         "originalStatus": original["status"],
-        # False means the ID was reused for a different request.
         "sameContent": original["contentHash"] == content_hash,
     }
     log("duplicate request ignored", registrationId=registration_id, **result)

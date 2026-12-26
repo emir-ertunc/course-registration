@@ -1,13 +1,3 @@
-"""Enrols the student in all accepted courses and stores the result, in one transaction.
-
-The transaction contains:
-  - one enrolment per accepted course         (must not exist yet)
-  - enrolledCount + 1 for each section        (only while enrolledCount < maxCapacity)
-  - version + 1 of the student's schedule     (must be the version check_schedule has seen)
-  - the request status and one item per course
-Either everything is written or nothing, so capacity can never be used without an
-enrolment and an enrolment can never exist without a stored result.
-"""
 from botocore.exceptions import ClientError
 
 from regcommon.db import dynamodb, section_key, table_name
@@ -24,7 +14,7 @@ def schedule_version_write(request, version):
         "ConditionExpression": "version = :seen",
         "ExpressionAttributeValues": {":next": version + 1, ":seen": version},
     }
-    if version == 0:  # first enrolment of the semester: the item does not exist yet
+    if version == 0:  # first enrolment in this semester
         write["ConditionExpression"] = "attribute_not_exists(version)"
         write["ExpressionAttributeValues"] = {":next": 1}
     return {"Update": write}
@@ -35,7 +25,7 @@ def enrolment_write(request, course):
         "TableName": table_name("ENROLMENTS"),
         "Item": {
             "studentId": request["studentId"],
-            # No section in the key: a student can have only one section of a course.
+            # no section in the key, so only one section per course
             "enrolmentKey": f"{request['semester']}#COURSE#{course['courseId']}",
             "courseId": course["courseId"],
             "sectionId": course["sectionId"],
@@ -62,7 +52,7 @@ def section_write(request, course):
 
 
 def commit(request, courses, version, execution_id):
-    """Returns (decision, full_courses). Nothing was written if full_courses is not empty."""
+    # everything goes into one transaction: sections, version, enrolments, result
     accepted = [c for c in courses if not c["reasons"]]
     decision = build_decision(request, courses, reasons=[])
     writes = [section_write(request, c) for c in accepted]
@@ -82,7 +72,7 @@ def commit(request, courses, version, execution_id):
 
     failed = [i for i, code in enumerate(codes) if code == "ConditionalCheckFailed"]
     if not failed:
-        # TransactionConflict or throttling: another transaction touched the same item.
+        # conflict with another transaction, can be retried
         raise TransientServiceError(f"Transaction cancelled: {codes}")
     if any(len(accepted) <= i < student_writes_end for i in failed):
         raise ConcurrentUpdateError("The student's schedule changed after it was checked")
@@ -96,7 +86,7 @@ def handler(event, context):
     request, execution_id = event["request"], event["executionId"]
     simulate_failure({**event, "simulateFailure": request["simulateFailure"]}, "enrol-courses")
 
-    # If the previous attempt was committed but its response was lost, do not enrol again.
+    # retry after a successful commit
     stored = load_decision(request["registrationId"], execution_id)
     if stored:
         return stored
@@ -106,7 +96,7 @@ def handler(event, context):
         decision, full = commit(request, courses, event["evaluation"]["scheduleVersion"], execution_id)
         if decision:
             break
-        # The last place was taken after check_section. Reject that course, keep the others.
+        # someone took the last place, try again without that course
         for course in full:
             course["reasons"].append(reason(
                 "SECTION_FULL", f"The last place of {course['courseId']}-{course['sectionId']} was just taken"))

@@ -1,7 +1,4 @@
-"""Deletes the stack, its S3 buckets with all files, and the artifact bucket.
-
-python scripts/teardown.py --profile emir-admin
-"""
+# Deletes the stack and all buckets.
 import sys
 
 from common import parser, session, stack_outputs

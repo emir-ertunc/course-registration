@@ -1,4 +1,3 @@
-"""Occupancy of every course section in the semester."""
 from boto3.dynamodb.conditions import Key
 
 from regcommon.db import query_all

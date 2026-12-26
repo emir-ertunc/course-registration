@@ -1,4 +1,3 @@
-"""Builds the DynamoDB writes that store the result of a registration request."""
 from regcommon.db import REQUEST_KEY, get_item, query_all, table_name
 from regcommon.util import now
 from boto3.dynamodb.conditions import Key
@@ -7,7 +6,6 @@ FINAL_STATUSES = ("APPROVED", "PARTIALLY_APPROVED", "REJECTED")
 
 
 def build_decision(request, courses, reasons):
-    """courses: [{line, courseId, sectionId, credits?, reasons: []}]"""
     approved = [c for c in courses if not c["reasons"]]
     if not approved:
         status = "REJECTED"
@@ -35,7 +33,6 @@ def build_decision(request, courses, reasons):
 
 
 def decision_writes(decision, execution_id):
-    """Transaction items: update the request, put one item per requested course."""
     registrations = table_name("REGISTRATIONS")
     writes = [{
         "Update": {
@@ -43,7 +40,6 @@ def decision_writes(decision, execution_id):
             "Key": {"registrationId": decision["registrationId"], "itemKey": REQUEST_KEY},
             "UpdateExpression": "SET #status = :status, processedAt = :now, reportSemester = :semester, "
                                 "rejectionReasons = :reasons, notificationStatus = :pending",
-            # Only the execution that claimed the request may store its result.
             "ConditionExpression": "executionId = :execution",
             "ExpressionAttributeNames": {"#status": "status"},
             "ExpressionAttributeValues": {
@@ -74,7 +70,7 @@ def decision_writes(decision, execution_id):
 
 
 def load_decision(registration_id, execution_id):
-    """The stored result, if this execution has already saved one (a retried Lambda call)."""
+    # returns the result if this execution already saved it
     request = get_item("REGISTRATIONS", registrationId=registration_id, itemKey=REQUEST_KEY)
     if not request or request.get("executionId") != execution_id or request["status"] not in FINAL_STATUSES:
         return None

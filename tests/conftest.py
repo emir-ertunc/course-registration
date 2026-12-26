@@ -1,8 +1,4 @@
-"""Runs the real workflow definitions and the real Lambda code on this computer.
-
-moto simulates DynamoDB, S3 and Step Functions (including Retry, Catch, Map, Parallel).
-Tables come from infra/template.yaml, so the tests use the same keys and indexes as AWS.
-"""
+# Local tests: the real workflow files and Lambda code, but DynamoDB, S3 and Step Functions are moto.
 import importlib.util
 import io
 import json
@@ -28,14 +24,14 @@ ENV_NAMES = {"Students": "STUDENTS", "Semesters": "SEMESTERS", "Courses": "COURS
              "AcademicHistory": "HISTORY", "Registrations": "REGISTRATIONS", "Enrolments": "ENROLMENTS"}
 
 
-# moto waits up to 99999999 seconds for Parallel and Map, more than Windows allows.
+# moto waits 99999999 seconds in Parallel and Map, Windows doesn't allow that
 _original_wait = threading.Event.wait
 threading.Event.wait = lambda self, timeout=None: _original_wait(
     self, None if timeout is None else min(timeout, threading.TIMEOUT_MAX))
 
 
 class TemplateLoader(yaml.SafeLoader):
-    """Reads CloudFormation tags such as !Ref and !GetAtt as plain values."""
+    pass
 
 
 def _tag(loader, suffix, node):
@@ -64,8 +60,6 @@ HANDLERS = {d.name: load_handler(d.name) for d in (ROOT / "lambdas").iterdir() i
 
 
 class FakeLambdaClient:
-    """Calls the handler directly and reports errors in the same format as AWS Lambda."""
-
     def __init__(self, system):
         self.system = system
 
@@ -90,8 +84,6 @@ def snake(name):
 
 
 class System:
-    """The whole application, started the same way as by EventBridge."""
-
     def __init__(self):
         self.calls = []   # names of the invoked Lambda functions
         self.before = {}  # {function name: callable}, used to create race conditions
@@ -113,14 +105,13 @@ class System:
         definition = definition.replace("${RegistrationsTable}", "Registrations")
         definition = re.sub(r"\$\{(\w+)Arn\}",
                             lambda m: f"arn:aws:lambda:{REGION}:123456789012:function:{snake(m[1])}", definition)
-        # Same retries, but without the long waiting times.
+        # shorter waits
         definition = definition.replace('"IntervalSeconds": 2', '"IntervalSeconds": 1')
         definition = definition.replace('"BackoffRate": 2', '"BackoffRate": 1.0')
         return self.sfn.create_state_machine(
             name=name, definition=definition, roleArn="arn:aws:iam::123456789012:role/test")["stateMachineArn"]
 
     def upload(self, file_name, key=None):
-        """Put the file into S3 and start the workflow with the event EventBridge would send."""
         key = key or f"registrations/{file_name}"
         self.s3.put_object(Bucket="requests", Key=key, Body=(DATA / "requests" / file_name).read_bytes())
         return self.start(self.registration, {"detail": {"bucket": {"name": "requests"}, "object": {"key": key}}})

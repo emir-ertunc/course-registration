@@ -1,4 +1,3 @@
-"""May this student register in this semester? (student status + registration period)"""
 from regcommon.db import get_item
 from regcommon.errors import translate_aws_errors
 from regcommon.util import log, reason

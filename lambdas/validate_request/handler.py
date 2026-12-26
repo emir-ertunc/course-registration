@@ -1,4 +1,3 @@
-"""Reads the uploaded file from S3 and checks its structure. Does not touch the database."""
 import hashlib
 import json
 import re
@@ -21,13 +20,16 @@ def matches(pattern, value):
     return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
+def not_json(value):
+    raise ValueError(f"{value} is not allowed in JSON")
+
+
 def parse(body):
-    """Returns (document, errors)."""
     if len(body) > MAX_FILE_BYTES:
         return {}, [reason("FILE_TOO_LARGE", f"The file is larger than {MAX_FILE_BYTES} bytes")]
     try:
-        document = json.loads(body.decode("utf-8-sig"))
-    except ValueError:
+        document = json.loads(body.decode("utf-8-sig"), parse_constant=not_json)  # Python accepts NaN
+    except (ValueError, RecursionError):  # RecursionError: thousands of nested [
         return {}, [reason("INVALID_JSON", "The file is not valid JSON")]
     if not isinstance(document, dict):
         return {}, [reason("INVALID_JSON", "The file must contain one JSON object")]
@@ -72,7 +74,7 @@ def handler(event, context):
     if not errors:
         errors, courses = check_fields(document)
 
-    # A file without a usable ID still gets a record, so that the rejection is not lost.
+    # no usable ID in the file, make one so it can still be saved
     registration_id = document.get("registrationId")
     if not matches(REGISTRATION_ID, registration_id):
         registration_id = "INVALID-" + hashlib.sha256(f"{key}{content_hash}".encode()).hexdigest()[:12]

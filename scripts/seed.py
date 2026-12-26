@@ -1,8 +1,5 @@
-"""Fills the tables with the fictional sample data in data/seed.
-
-python scripts/seed.py --profile emir-admin [--reset]
---reset first deletes ALL items, including earlier registrations and enrolments.
-"""
+# python scripts/seed.py --profile emir-admin [--reset]
+# --reset deletes everything in the tables first!
 from common import DATA, load_json, parser, session, stack_outputs, tables
 
 

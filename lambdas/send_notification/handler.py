@@ -1,4 +1,3 @@
-"""Simulated student notification: the message is stored and logged instead of e-mailed."""
 from regcommon.db import NOTIFICATION_KEY, REQUEST_KEY, get_item, table
 from regcommon.errors import translate_aws_errors
 from regcommon.util import log, now, simulate_failure
@@ -16,6 +15,7 @@ def build_message(decision, name):
     return "\n".join(lines)
 
 
+# no real e-mail, the text is saved in the table and in the log
 @translate_aws_errors
 def handler(event, context):
     simulate_failure(event, "send-notification")

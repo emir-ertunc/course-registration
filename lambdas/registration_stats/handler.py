@@ -1,4 +1,3 @@
-"""Counts the processed registration requests of the period."""
 from collections import Counter
 
 from boto3.dynamodb.conditions import Key
@@ -20,7 +19,6 @@ def count(semester, start, end):
 def handler(event, context):
     start, end = event["periodStart"], event["periodEnd"]
     statuses = count(event["semester"], start, end)
-    # Files without a valid semester belong to no semester. They are shown separately.
     unassigned = count(UNKNOWN_SEMESTER, start, end)
     return {
         "totalProcessed": statuses["APPROVED"] + statuses["PARTIALLY_APPROVED"] + statuses["REJECTED"],

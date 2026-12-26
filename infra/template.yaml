@@ -36,12 +36,11 @@ Globals:
         ENROLMENTS_TABLE: !Ref Enrolments
 
 Resources:
-  # ---------------------------------------------------------------- storage
+  # storage
   RequestsBucket:
     Type: AWS::S3::Bucket
     Properties:
-      # Send "Object Created" events to EventBridge. Only this bucket does it, the
-      # reports bucket does not, so a report can never start a workflow.
+      # only this bucket sends events, not the reports bucket
       NotificationConfiguration:
         EventBridgeConfiguration:
           EventBridgeEnabled: true
@@ -146,7 +145,7 @@ Resources:
         - { AttributeName: studentId, KeyType: HASH }
         - { AttributeName: enrolmentKey, KeyType: RANGE }
 
-  # ------------------------------------------------------- Lambda functions
+  # Lambda functions
   CommonLayer:
     Type: AWS::Serverless::LayerVersion
     Properties:
@@ -310,7 +309,7 @@ Resources:
           Statement:
             - { Effect: Allow, Action: s3:PutObject, Resource: !Sub "${ReportsBucket.Arn}/reports/*" }
 
-  # -------------------------------------------------------------- workflows
+  # workflows
   WorkflowLogs:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -367,7 +366,7 @@ Resources:
                   - !GetAtt SaveRejectionFunction.Arn
                   - !GetAtt SendNotificationFunction.Arn
               - { Effect: Allow, Action: dynamodb:UpdateItem, Resource: !GetAtt Registrations.Arn }
-              # Log delivery actions do not support resource-level permissions.
+              # these only work with *
               - Effect: Allow
                 Resource: "*"
                 Action:
@@ -416,7 +415,7 @@ Resources:
                   - !GetAtt RegistrationStatsFunction.Arn
                   - !GetAtt SectionStatsFunction.Arn
                   - !GetAtt StoreReportFunction.Arn
-              # Log delivery actions do not support resource-level permissions.
+              # these only work with *
               - Effect: Allow
                 Resource: "*"
                 Action:
@@ -429,7 +428,7 @@ Resources:
                   - logs:DescribeResourcePolicies
                   - logs:DescribeLogGroups
 
-  # --------------------------------------------------------------- triggers
+  # triggers
   # Same pattern as events/registration-rule.json
   RegistrationUploadedRule:
     Type: AWS::Events::Rule
@@ -492,7 +491,7 @@ Resources:
               - { Effect: Allow, Action: states:StartExecution, Resource: !Ref ReportingWorkflow }
               - { Effect: Allow, Action: sqs:SendMessage, Resource: !GetAtt UndeliveredEventsQueue.Arn }
 
-  # Events that could not start a workflow end up here instead of being lost.
+  # dead letter queue
   UndeliveredEventsQueue:
     Type: AWS::SQS::Queue
     Properties:
@@ -512,7 +511,7 @@ Resources:
             Condition:
               ArnEquals: { "aws:SourceArn": !GetAtt RegistrationUploadedRule.Arn }
 
-  # ------------------------------------------------------------- monitoring
+  # monitoring
   FailedRegistrationsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:

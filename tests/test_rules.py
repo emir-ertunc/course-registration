@@ -1,4 +1,3 @@
-"""Unit tests of the rules that have many cases."""
 import json
 
 import pytest
@@ -79,6 +78,7 @@ def test_valid_request():
 @pytest.mark.parametrize("body, code", [
     (b"", "INVALID_JSON"), (b"[1]", "INVALID_JSON"), (b"\xff\xfe", "INVALID_JSON"),
     (b" " * 70000, "FILE_TOO_LARGE"),
+    (b"[" * 60000, "INVALID_JSON"), (b'{"a": NaN}', "INVALID_JSON"),
 ])
 def test_unreadable_files(body, code):
     assert validate.parse(body)[1][0]["code"] == code

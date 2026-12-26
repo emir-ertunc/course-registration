@@ -1,4 +1,3 @@
-"""Stores a request in which no course was approved. Does not touch capacity or enrolments."""
 from regcommon.db import dynamodb
 from regcommon.decision import build_decision, decision_writes
 from regcommon.errors import TransientServiceError, translate_aws_errors
@@ -9,7 +8,6 @@ from botocore.exceptions import ClientError
 @translate_aws_errors
 def handler(event, context):
     request = event["request"]
-    # Reasons that concern the whole request, e.g. from the two parallel student checks.
     reasons = [r for group in event["reasonGroups"] for r in group]
     courses = [
         {**c, "reasons": c.get("reasons") or [reason("REQUEST_REJECTED", "The whole request was rejected")]}

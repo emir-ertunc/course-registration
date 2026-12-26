@@ -1,4 +1,3 @@
-"""Keeps the template, the workflow files and the event files consistent."""
 import json
 import re
 

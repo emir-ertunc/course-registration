@@ -1,10 +1,4 @@
-"""Runs the test scenarios on the deployed system and writes docs/test-results.md.
-
-python scripts/run_scenarios.py --profile emir-admin [--wait-report]
-
-The script only uploads files to S3. The workflows are started by EventBridge.
-WARNING: it resets the tables to the sample data first.
-"""
+# Runs the test files on AWS and writes docs/test-results.md. Resets the tables first!
 import json
 import time
 from datetime import datetime, timezone
@@ -13,7 +7,7 @@ from checks import actual_result, consistency_errors, get_items, get_request, is
 from common import DATA, ROOT, parser, session, stack_outputs, tables
 from seed import seed
 
-# New AWS accounts can run only 10 Lambda functions at the same time.
+# my account can only run 10 Lambdas at the same time
 BATCH_SIZE = 3
 
 RACES = [
@@ -31,8 +25,17 @@ def wait_until(condition, timeout, message):
         time.sleep(1)
 
 
-def text(value):
-    return json.dumps(value, default=int, sort_keys=True)
+def text(result):
+    # {"status": "APPROVED", "items": {...}} -> "APPROVED, SE4458-01: APPROVED"
+    parts = [result["status"]] + [f"{k}: {v}" for k, v in sorted(result["items"].items())]
+    for key, value in result.items():
+        if key == "enrolledCount":
+            parts += [f"enrolledCount of {k}: {v}" for k, v in value.items()]
+        elif key == "reasons":
+            parts.append("reasons: " + " + ".join(value))
+        elif key not in ("status", "items"):
+            parts.append(f"{key}: {value}")
+    return ", ".join(parts)
 
 
 def main():
@@ -55,7 +58,7 @@ def main():
     def add_row(test_id, title, file_name, expected, actual, passed):
         nonlocal failed
         failed += not passed
-        rows.append(f"| {test_id} | {title} | {file_name} | `{expected}` | `{actual}` | {'PASS' if passed else 'FAIL'} |")
+        rows.append(f"| {test_id} | {title} | {file_name} | {expected} | {actual} | {'PASS' if passed else 'FAIL'} |")
         print(f"{'PASS' if passed else 'FAIL'}  {test_id}  {title}")
 
     scenarios = load_scenarios()
@@ -78,12 +81,12 @@ def main():
             wait_until(lambda: (get_request(db, registration_id) or {}).get("status", "PROCESSING") != "PROCESSING",
                        120, f"{registration_id} did not finish")
         statuses = sorted(get_request(db, i)["status"] for i in ids)
-        actual = {i: get_items(db, i) for i in ids}
-        add_row(test_id, title, ", ".join(files), "one APPROVED, one REJECTED", text(actual),
+        actual = "; ".join(text({"status": get_request(db, i)["status"], "items": get_items(db, i)}) for i in ids)
+        add_row(test_id, title, ", ".join(files), "one APPROVED, one REJECTED", actual,
                 statuses == ["APPROVED", "REJECTED"])
 
     errors = consistency_errors(db)
-    add_row("ALL", "enrolledCount equals the number of enrolments, no section or student over the limit", "-",
+    add_row("ALL", "enrolledCount = number of enrolments, nobody over a limit", "-",
             "no errors", errors or "no errors", not errors)
 
     if args.wait_report:
@@ -105,9 +108,8 @@ def main():
 
     header = [
         "# Test results on AWS", "",
-        f"Run on {started:%Y-%m-%d %H:%M} UTC in {args.region}, written by `scripts/run_scenarios.py`.",
-        "Every file was uploaded to S3; the workflows were started by EventBridge.", "",
-        "| Test | Scenario | Input file (data/requests) | Expected | Actual | Result |", "|---|---|---|---|---|---|",
+        f"{started:%Y-%m-%d %H:%M} UTC, {args.region}. Created by scripts/run_scenarios.py, input files are in data/requests.", "",
+        "| Test | Scenario | Input file | Expected | Actual | Result |", "|---|---|---|---|---|---|",
     ]
     (ROOT / "docs" / "test-results.md").write_text("\n".join(header + rows) + "\n", encoding="utf-8")
     print(f"\n{len(rows) - failed} passed, {failed} failed -> docs/test-results.md")
