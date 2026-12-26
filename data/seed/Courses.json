@@ -1,0 +1,13 @@
+[
+  {"courseId": "SE1108", "name": "Introduction to Programming", "credits": 3, "prerequisites": []},
+  {"courseId": "SE2230", "name": "Database Systems", "credits": 3, "prerequisites": []},
+  {"courseId": "SE3355", "name": "Web Programming", "credits": 3, "prerequisites": ["SE1108"]},
+  {"courseId": "SE4402", "name": "Software Project Management", "credits": 3, "prerequisites": []},
+  {"courseId": "SE4410", "name": "Cloud Security", "credits": 3, "prerequisites": []},
+  {"courseId": "SE4458", "name": "Large Scale Systems", "credits": 3, "prerequisites": ["SE2230"]},
+  {"courseId": "SE4475", "name": "Machine Learning", "credits": 3, "prerequisites": []},
+  {"courseId": "SE4490", "name": "Graduation Project", "credits": 6, "prerequisites": ["SE2230", "SE3355"]},
+  {"courseId": "CE3310", "name": "Computer Networks", "credits": 4, "prerequisites": []},
+  {"courseId": "MATH2261", "name": "Probability and Statistics", "credits": 4, "prerequisites": []},
+  {"courseId": "ENG4401", "name": "Technical Writing", "credits": 2, "prerequisites": []}
+]

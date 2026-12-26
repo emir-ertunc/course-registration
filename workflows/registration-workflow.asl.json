@@ -1,0 +1,672 @@
+{
+  "Comment": "Course registration workflow. Input: the S3 'Object Created' event from EventBridge.",
+  "StartAt": "ValidateRequest",
+  "TimeoutSeconds": 600,
+  "States": {
+    "ValidateRequest": {
+      "Type": "Task",
+      "Comment": "Read the file from S3 and check its structure",
+      "Resource": "${ValidateRequestArn}",
+      "Parameters": {
+        "bucket.$": "$.detail.bucket.name",
+        "key.$": "$.detail.object.key"
+      },
+      "ResultPath": "$.request",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "RegistrationFailed"
+        }
+      ],
+      "Next": "ClaimRequest"
+    },
+    "ClaimRequest": {
+      "Type": "Task",
+      "Comment": "Create the request record; only one execution can claim a registrationId",
+      "Resource": "${ClaimRequestArn}",
+      "Parameters": {
+        "request.$": "$.request",
+        "executionId.$": "$$.Execution.Name"
+      },
+      "ResultPath": "$.claim",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "RouteRequest"
+    },
+    "RouteRequest": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.claim.isDuplicate",
+          "BooleanEquals": true,
+          "Next": "DuplicateIgnored"
+        },
+        {
+          "Variable": "$.request.valid",
+          "BooleanEquals": false,
+          "Next": "InvalidRequest"
+        }
+      ],
+      "Default": "CheckStudent"
+    },
+    "DuplicateIgnored": {
+      "Type": "Succeed",
+      "Comment": "Nothing is processed again",
+      "OutputPath": "$.claim"
+    },
+    "InvalidRequest": {
+      "Type": "Pass",
+      "Parameters": {
+        "reasonGroups.$": "States.Array($.request.errors)",
+        "courses.$": "$.request.courses"
+      },
+      "ResultPath": "$.rejection",
+      "Next": "SaveRejection"
+    },
+    "CheckStudent": {
+      "Type": "Parallel",
+      "Comment": "Independent checks of the student",
+      "Branches": [
+        {
+          "StartAt": "CheckEligibility",
+          "States": {
+            "CheckEligibility": {
+              "Type": "Task",
+              "Comment": "Student status and registration period",
+              "Resource": "${CheckEligibilityArn}",
+              "Parameters": {
+                "registrationId.$": "$.request.registrationId",
+                "studentId.$": "$.request.studentId",
+                "semester.$": "$.request.semester",
+                "simulateFailure.$": "$.request.simulateFailure",
+                "retryCount.$": "$$.State.RetryCount"
+              },
+              "TimeoutSeconds": 15,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "TransientServiceError",
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException",
+                    "Sandbox.Timedout",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 4,
+                  "BackoffRate": 2,
+                  "MaxDelaySeconds": 20,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "CheckTuition",
+          "States": {
+            "CheckTuition": {
+              "Type": "Task",
+              "Comment": "Outstanding tuition payments",
+              "Resource": "${CheckTuitionArn}",
+              "Parameters": {
+                "registrationId.$": "$.request.registrationId",
+                "studentId.$": "$.request.studentId",
+                "semester.$": "$.request.semester",
+                "simulateFailure.$": "$.request.simulateFailure",
+                "retryCount.$": "$$.State.RetryCount"
+              },
+              "TimeoutSeconds": 15,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "TransientServiceError",
+                    "Lambda.ServiceException",
+                    "Lambda.AWSLambdaException",
+                    "Lambda.SdkClientException",
+                    "Lambda.TooManyRequestsException",
+                    "Sandbox.Timedout",
+                    "States.Timeout"
+                  ],
+                  "IntervalSeconds": 2,
+                  "MaxAttempts": 4,
+                  "BackoffRate": 2,
+                  "MaxDelaySeconds": 20,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "End": true
+            }
+          }
+        }
+      ],
+      "ResultSelector": {
+        "eligibility.$": "$[0]",
+        "tuition.$": "$[1]"
+      },
+      "ResultPath": "$.studentChecks",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "StudentDecision"
+    },
+    "StudentDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "And": [
+            {
+              "Variable": "$.studentChecks.eligibility.passed",
+              "BooleanEquals": true
+            },
+            {
+              "Variable": "$.studentChecks.tuition.passed",
+              "BooleanEquals": true
+            }
+          ],
+          "Next": "CheckCourses"
+        }
+      ],
+      "Default": "StudentRejected"
+    },
+    "StudentRejected": {
+      "Type": "Pass",
+      "Parameters": {
+        "reasonGroups.$": "States.Array($.studentChecks.eligibility.reasons, $.studentChecks.tuition.reasons)",
+        "courses.$": "$.request.courses"
+      },
+      "ResultPath": "$.rejection",
+      "Next": "SaveRejection"
+    },
+    "CheckCourses": {
+      "Type": "Map",
+      "Comment": "Checks that need only one course at a time",
+      "ItemsPath": "$.request.courses",
+      "MaxConcurrency": 5,
+      "ItemSelector": {
+        "registrationId.$": "$.request.registrationId",
+        "studentId.$": "$.request.studentId",
+        "semester.$": "$.request.semester",
+        "simulateFailure.$": "$.request.simulateFailure",
+        "course.$": "$$.Map.Item.Value"
+      },
+      "ItemProcessor": {
+        "ProcessorConfig": {
+          "Mode": "INLINE"
+        },
+        "StartAt": "CheckCourse",
+        "States": {
+          "CheckCourse": {
+            "Type": "Parallel",
+            "Branches": [
+              {
+                "StartAt": "CheckPrerequisites",
+                "States": {
+                  "CheckPrerequisites": {
+                    "Type": "Task",
+                    "Comment": "Prerequisites and already completed courses",
+                    "Resource": "${CheckPrerequisitesArn}",
+                    "Parameters": {
+                      "registrationId.$": "$.registrationId",
+                      "studentId.$": "$.studentId",
+                      "semester.$": "$.semester",
+                      "course.$": "$.course",
+                      "simulateFailure.$": "$.simulateFailure",
+                      "retryCount.$": "$$.State.RetryCount"
+                    },
+                    "TimeoutSeconds": 15,
+                    "Retry": [
+                      {
+                        "ErrorEquals": [
+                          "TransientServiceError",
+                          "Lambda.ServiceException",
+                          "Lambda.AWSLambdaException",
+                          "Lambda.SdkClientException",
+                          "Lambda.TooManyRequestsException",
+                          "Sandbox.Timedout",
+                          "States.Timeout"
+                        ],
+                        "IntervalSeconds": 2,
+                        "MaxAttempts": 4,
+                        "BackoffRate": 2,
+                        "MaxDelaySeconds": 20,
+                        "JitterStrategy": "FULL"
+                      }
+                    ],
+                    "End": true
+                  }
+                }
+              },
+              {
+                "StartAt": "CheckSection",
+                "States": {
+                  "CheckSection": {
+                    "Type": "Task",
+                    "Comment": "Section exists and has a free place",
+                    "Resource": "${CheckSectionArn}",
+                    "Parameters": {
+                      "registrationId.$": "$.registrationId",
+                      "studentId.$": "$.studentId",
+                      "semester.$": "$.semester",
+                      "course.$": "$.course",
+                      "simulateFailure.$": "$.simulateFailure",
+                      "retryCount.$": "$$.State.RetryCount"
+                    },
+                    "TimeoutSeconds": 15,
+                    "Retry": [
+                      {
+                        "ErrorEquals": [
+                          "TransientServiceError",
+                          "Lambda.ServiceException",
+                          "Lambda.AWSLambdaException",
+                          "Lambda.SdkClientException",
+                          "Lambda.TooManyRequestsException",
+                          "Sandbox.Timedout",
+                          "States.Timeout"
+                        ],
+                        "IntervalSeconds": 2,
+                        "MaxAttempts": 4,
+                        "BackoffRate": 2,
+                        "MaxDelaySeconds": 20,
+                        "JitterStrategy": "FULL"
+                      }
+                    ],
+                    "End": true
+                  }
+                }
+              }
+            ],
+            "ResultSelector": {
+              "prerequisites.$": "$[0]",
+              "section.$": "$[1]"
+            },
+            "ResultPath": "$.checks",
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.courseChecks",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "CheckSchedule"
+    },
+    "CheckSchedule": {
+      "Type": "Task",
+      "Comment": "Rules that need all courses together: timetable conflicts and credit limit",
+      "Resource": "${CheckScheduleArn}",
+      "Parameters": {
+        "registrationId.$": "$.request.registrationId",
+        "studentId.$": "$.request.studentId",
+        "semester.$": "$.request.semester",
+        "courseChecks.$": "$.courseChecks"
+      },
+      "ResultPath": "$.evaluation",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "ScheduleDecision"
+    },
+    "ScheduleDecision": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.evaluation.acceptedCount",
+          "NumericGreaterThan": 0,
+          "Next": "EnrolCourses"
+        }
+      ],
+      "Default": "AllCoursesRejected"
+    },
+    "AllCoursesRejected": {
+      "Type": "Pass",
+      "Parameters": {
+        "reasonGroups": [],
+        "courses.$": "$.evaluation.courses"
+      },
+      "ResultPath": "$.rejection",
+      "Next": "SaveRejection"
+    },
+    "EnrolCourses": {
+      "Type": "Task",
+      "Comment": "Enrolments, capacity and result in one transaction",
+      "Resource": "${EnrolCoursesArn}",
+      "Parameters": {
+        "request.$": "$.request",
+        "evaluation.$": "$.evaluation",
+        "executionId.$": "$$.Execution.Name",
+        "retryCount.$": "$$.State.RetryCount"
+      },
+      "ResultPath": "$.decision",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "ConcurrentUpdateError"
+          ],
+          "ResultPath": "$.conflict",
+          "Next": "CheckSchedule"
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "NotifyStudent"
+    },
+    "SaveRejection": {
+      "Type": "Task",
+      "Comment": "Store the rejected request and its reasons",
+      "Resource": "${SaveRejectionArn}",
+      "Parameters": {
+        "request.$": "$.request",
+        "reasonGroups.$": "$.rejection.reasonGroups",
+        "courses.$": "$.rejection.courses",
+        "executionId.$": "$$.Execution.Name"
+      },
+      "ResultPath": "$.decision",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.error",
+          "Next": "MarkRequestFailed"
+        }
+      ],
+      "Next": "NotifyStudent"
+    },
+    "NotifyStudent": {
+      "Type": "Task",
+      "Comment": "Simulated notification. The result is already stored at this point",
+      "Resource": "${SendNotificationArn}",
+      "Parameters": {
+        "decision.$": "$.decision",
+        "simulateFailure.$": "$.request.simulateFailure",
+        "retryCount.$": "$$.State.RetryCount"
+      },
+      "ResultPath": "$.notification",
+      "TimeoutSeconds": 15,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "TransientServiceError",
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "Sandbox.Timedout",
+            "States.Timeout"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 4,
+          "BackoffRate": 2,
+          "MaxDelaySeconds": 20,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.notificationError",
+          "Next": "MarkNotificationFailed"
+        }
+      ],
+      "Next": "RegistrationCompleted"
+    },
+    "MarkNotificationFailed": {
+      "Type": "Task",
+      "Comment": "The registration stays valid; only the notification is marked",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${RegistrationsTable}",
+        "Key": {
+          "registrationId": {
+            "S.$": "$.request.registrationId"
+          },
+          "itemKey": {
+            "S": "REQUEST"
+          }
+        },
+        "UpdateExpression": "SET notificationStatus = :failed",
+        "ExpressionAttributeValues": {
+          ":failed": {
+            "S": "FAILED"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.markError",
+          "Next": "RegistrationCompleted"
+        }
+      ],
+      "Next": "RegistrationCompleted"
+    },
+    "RegistrationCompleted": {
+      "Type": "Succeed",
+      "Comment": "APPROVED, PARTIALLY_APPROVED or REJECTED: a business result, not an error",
+      "OutputPath": "$.decision"
+    },
+    "MarkRequestFailed": {
+      "Type": "Task",
+      "Comment": "Calls DynamoDB directly, so it also works when Lambda is the failing service",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${RegistrationsTable}",
+        "Key": {
+          "registrationId": {
+            "S.$": "$.request.registrationId"
+          },
+          "itemKey": {
+            "S": "REQUEST"
+          }
+        },
+        "UpdateExpression": "SET #status = :failed, failureError = :error, failureCause = :cause, processedAt = :now, reportSemester = :semester",
+        "ConditionExpression": "executionId = :me AND #status = :processing",
+        "ExpressionAttributeNames": {
+          "#status": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":failed": {
+            "S": "FAILED"
+          },
+          ":processing": {
+            "S": "PROCESSING"
+          },
+          ":error": {
+            "S.$": "$.error.Error"
+          },
+          ":cause": {
+            "S.$": "$.error.Cause"
+          },
+          ":now": {
+            "S.$": "$$.State.EnteredTime"
+          },
+          ":semester": {
+            "S.$": "$.request.semester"
+          },
+          ":me": {
+            "S.$": "$$.Execution.Name"
+          }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "DynamoDB.ConditionalCheckFailedException"
+          ],
+          "MaxAttempts": 0
+        },
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "ResultPath": "$.markError",
+          "Next": "RegistrationFailed"
+        }
+      ],
+      "Next": "RegistrationFailed"
+    },
+    "RegistrationFailed": {
+      "Type": "Fail",
+      "Comment": "Technical failure: the execution is shown as Failed",
+      "ErrorPath": "$.error.Error",
+      "CausePath": "$.error.Cause"
+    }
+  }
+}

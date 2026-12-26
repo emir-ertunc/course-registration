@@ -1,0 +1,15 @@
+{
+  "registrationId": "REG-1010",
+  "studentId": "STU-110",
+  "semester": "2026-FALL",
+  "courses": [
+    {
+      "courseId": "SE4402",
+      "sectionId": "01"
+    }
+  ],
+  "simulateFailure": {
+    "step": "enrol-courses",
+    "type": "PERMANENT"
+  }
+}

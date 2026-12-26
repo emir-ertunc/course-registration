@@ -1,0 +1,10 @@
+{
+  "ScheduleExpression": "rate(5 minutes)",
+  "FlexibleTimeWindow": { "Mode": "OFF" },
+  "Target": {
+    "Arn": "${ReportingWorkflow}",
+    "RoleArn": "${SchedulerRole.Arn}",
+    "RetryPolicy": { "MaximumRetryAttempts": 2, "MaximumEventAgeInSeconds": 240 },
+    "DeadLetterConfig": { "Arn": "${UndeliveredEventsQueue.Arn}" }
+  }
+}

@@ -1,0 +1,14 @@
+[
+  {"courseId": "SE2230", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 30, "enrolledCount": 0, "timetable": [{"day": "MON", "start": "13:00", "end": "15:30"}]},
+  {"courseId": "SE3355", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 40, "enrolledCount": 0, "timetable": [{"day": "MON", "start": "09:00", "end": "11:30"}]},
+  {"courseId": "SE3355", "sectionKey": "2026-FALL#02", "sectionId": "02", "semester": "2026-FALL", "maxCapacity": 40, "enrolledCount": 0, "timetable": [{"day": "TUE", "start": "09:00", "end": "11:30"}]},
+  {"courseId": "SE4402", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 40, "enrolledCount": 0, "timetable": [{"day": "WED", "start": "13:00", "end": "15:30"}]},
+  {"courseId": "SE4410", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 1, "enrolledCount": 0, "timetable": [{"day": "MON", "start": "16:00", "end": "18:30"}]},
+  {"courseId": "SE4458", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 40, "enrolledCount": 0, "timetable": [{"day": "THU", "start": "11:45", "end": "14:20"}]},
+  {"courseId": "SE4475", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 2, "enrolledCount": 2, "timetable": [{"day": "TUE", "start": "13:00", "end": "15:30"}]},
+  {"courseId": "SE4490", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 20, "enrolledCount": 0, "timetable": [{"day": "FRI", "start": "09:00", "end": "12:00"}]},
+  {"courseId": "CE3310", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 30, "enrolledCount": 0, "timetable": [{"day": "WED", "start": "14:00", "end": "16:30"}]},
+  {"courseId": "MATH2261", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 50, "enrolledCount": 0, "timetable": [{"day": "THU", "start": "13:00", "end": "15:30"}]},
+  {"courseId": "MATH2261", "sectionKey": "2026-FALL#02", "sectionId": "02", "semester": "2026-FALL", "maxCapacity": 50, "enrolledCount": 0, "timetable": [{"day": "FRI", "start": "13:00", "end": "15:30"}]},
+  {"courseId": "ENG4401", "sectionKey": "2026-FALL#01", "sectionId": "01", "semester": "2026-FALL", "maxCapacity": 50, "enrolledCount": 0, "timetable": [{"day": "TUE", "start": "16:00", "end": "17:50"}]}
+]

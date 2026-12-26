@@ -1,0 +1,543 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: SE 4458 Assignment 3 - serverless course registration system
+
+Parameters:
+  ArtifactBucket:
+    Type: String
+    Description: Bucket with the packaged code, created by scripts/deploy.py
+  ArtifactPrefix:
+    Type: String
+    Description: Folder of this version of the code in the artifact bucket
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: Turn the five-minute report schedule off after the demo
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    Handler: handler.handler
+    MemorySize: 256
+    Timeout: 10
+    Layers: [!Ref CommonLayer]
+    LoggingConfig:
+      LogGroup: !Ref FunctionLogs
+    Environment:
+      Variables:
+        STUDENTS_TABLE: !Ref Students
+        SEMESTERS_TABLE: !Ref Semesters
+        COURSES_TABLE: !Ref Courses
+        SECTIONS_TABLE: !Ref CourseSections
+        HISTORY_TABLE: !Ref AcademicHistory
+        REGISTRATIONS_TABLE: !Ref Registrations
+        ENROLMENTS_TABLE: !Ref Enrolments
+
+Resources:
+  # ---------------------------------------------------------------- storage
+  RequestsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # Send "Object Created" events to EventBridge. Only this bucket does it, the
+      # reports bucket does not, so a report can never start a workflow.
+      NotificationConfiguration:
+        EventBridgeConfiguration:
+          EventBridgeEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  ReportsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  Students:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: studentId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: studentId, KeyType: HASH }
+
+  Semesters:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: semester, AttributeType: S }
+      KeySchema:
+        - { AttributeName: semester, KeyType: HASH }
+
+  Courses:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: courseId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: courseId, KeyType: HASH }
+
+  CourseSections:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: courseId, AttributeType: S }
+        - { AttributeName: sectionKey, AttributeType: S }
+        - { AttributeName: semester, AttributeType: S }
+      KeySchema:
+        - { AttributeName: courseId, KeyType: HASH }
+        - { AttributeName: sectionKey, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: semester-index
+          KeySchema:
+            - { AttributeName: semester, KeyType: HASH }
+            - { AttributeName: sectionKey, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  AcademicHistory:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: studentId, AttributeType: S }
+        - { AttributeName: courseId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: studentId, KeyType: HASH }
+        - { AttributeName: courseId, KeyType: RANGE }
+
+  Registrations:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: registrationId, AttributeType: S }
+        - { AttributeName: itemKey, AttributeType: S }
+        - { AttributeName: reportSemester, AttributeType: S }
+        - { AttributeName: processedAt, AttributeType: S }
+      KeySchema:
+        - { AttributeName: registrationId, KeyType: HASH }
+        - { AttributeName: itemKey, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: semester-index
+          KeySchema:
+            - { AttributeName: reportSemester, KeyType: HASH }
+            - { AttributeName: processedAt, KeyType: RANGE }
+          Projection: { ProjectionType: INCLUDE, NonKeyAttributes: [status] }
+
+  Enrolments:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: studentId, AttributeType: S }
+        - { AttributeName: enrolmentKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: studentId, KeyType: HASH }
+        - { AttributeName: enrolmentKey, KeyType: RANGE }
+
+  # ------------------------------------------------------- Lambda functions
+  CommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      Description: Shared code (regcommon)
+      ContentUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/layer.zip" }
+      CompatibleRuntimes: [python3.13]
+      RetentionPolicy: Delete
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  ValidateRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Read the request file from S3 and check its structure
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/validate_request.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: s3:GetObject, Resource: !Sub "${RequestsBucket.Arn}/registrations/*" }
+
+  ClaimRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Create the request record and detect duplicates
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/claim_request.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem], Resource: !GetAtt Registrations.Arn }
+
+  CheckEligibilityFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Student status and registration period
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/check_eligibility.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Students.Arn }
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Semesters.Arn }
+
+  CheckTuitionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Outstanding tuition payments
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/check_tuition.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Students.Arn }
+
+  CheckPrerequisitesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Prerequisites against the academic history
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/check_prerequisites.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Courses.Arn }
+            - { Effect: Allow, Action: [dynamodb:Query], Resource: !GetAtt AcademicHistory.Arn }
+
+  CheckSectionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Section existence and free capacity
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/check_section.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Courses.Arn }
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt CourseSections.Arn }
+
+  CheckScheduleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Timetable conflicts and credit limit
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/check_schedule.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Students.Arn }
+            - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:Query], Resource: !GetAtt Enrolments.Arn }
+
+  EnrolCoursesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Enrol the student and store the result in one transaction
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/enrol_courses.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem], Resource: !GetAtt Registrations.Arn }
+            - { Effect: Allow, Action: [dynamodb:PutItem, dynamodb:UpdateItem], Resource: !GetAtt Enrolments.Arn }
+            - { Effect: Allow, Action: [dynamodb:UpdateItem], Resource: !GetAtt CourseSections.Arn }
+
+  SaveRejectionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Store a request without approved courses
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/save_rejection.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:PutItem, dynamodb:UpdateItem], Resource: !GetAtt Registrations.Arn }
+
+  SendNotificationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Simulated student notification
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/send_notification.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:GetItem], Resource: !GetAtt Students.Arn }
+            - { Effect: Allow, Action: [dynamodb:PutItem, dynamodb:UpdateItem], Resource: !GetAtt Registrations.Arn }
+
+  PrepareReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Choose semester and period of the report
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/prepare_report.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:Scan], Resource: !GetAtt Semesters.Arn }
+
+  RegistrationStatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Count the requests by status
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/registration_stats.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:Query], Resource: !Sub "${Registrations.Arn}/index/semester-index" }
+
+  SectionStatsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Occupancy of the course sections
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/section_stats.zip" }
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: [dynamodb:Query], Resource: !Sub "${CourseSections.Arn}/index/semester-index" }
+
+  StoreReportFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Write the report to S3
+      CodeUri: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/store_report.zip" }
+      Environment:
+        Variables:
+          REPORTS_BUCKET: !Ref ReportsBucket
+      Policies:
+        - Version: "2012-10-17"
+          Statement:
+            - { Effect: Allow, Action: s3:PutObject, Resource: !Sub "${ReportsBucket.Arn}/reports/*" }
+
+  # -------------------------------------------------------------- workflows
+  WorkflowLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/${AWS::StackName}"
+      RetentionInDays: 14
+
+  RegistrationWorkflow:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt RegistrationWorkflowRole.Arn
+      DefinitionS3Location: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/registration-workflow.asl.json" }
+      DefinitionSubstitutions:
+        ValidateRequestArn: !GetAtt ValidateRequestFunction.Arn
+        ClaimRequestArn: !GetAtt ClaimRequestFunction.Arn
+        CheckEligibilityArn: !GetAtt CheckEligibilityFunction.Arn
+        CheckTuitionArn: !GetAtt CheckTuitionFunction.Arn
+        CheckPrerequisitesArn: !GetAtt CheckPrerequisitesFunction.Arn
+        CheckSectionArn: !GetAtt CheckSectionFunction.Arn
+        CheckScheduleArn: !GetAtt CheckScheduleFunction.Arn
+        EnrolCoursesArn: !GetAtt EnrolCoursesFunction.Arn
+        SaveRejectionArn: !GetAtt SaveRejectionFunction.Arn
+        SendNotificationArn: !GetAtt SendNotificationFunction.Arn
+        RegistrationsTable: !Ref Registrations
+      LoggingConfiguration:
+        Level: ERROR
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup: { LogGroupArn: !GetAtt WorkflowLogs.Arn }
+
+  RegistrationWorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: states.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt ValidateRequestFunction.Arn
+                  - !GetAtt ClaimRequestFunction.Arn
+                  - !GetAtt CheckEligibilityFunction.Arn
+                  - !GetAtt CheckTuitionFunction.Arn
+                  - !GetAtt CheckPrerequisitesFunction.Arn
+                  - !GetAtt CheckSectionFunction.Arn
+                  - !GetAtt CheckScheduleFunction.Arn
+                  - !GetAtt EnrolCoursesFunction.Arn
+                  - !GetAtt SaveRejectionFunction.Arn
+                  - !GetAtt SendNotificationFunction.Arn
+              - { Effect: Allow, Action: dynamodb:UpdateItem, Resource: !GetAtt Registrations.Arn }
+              # Log delivery actions do not support resource-level permissions.
+              - Effect: Allow
+                Resource: "*"
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+
+  ReportingWorkflow:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt ReportingWorkflowRole.Arn
+      DefinitionS3Location: { Bucket: !Ref ArtifactBucket, Key: !Sub "${ArtifactPrefix}/reporting-workflow.asl.json" }
+      DefinitionSubstitutions:
+        PrepareReportArn: !GetAtt PrepareReportFunction.Arn
+        RegistrationStatsArn: !GetAtt RegistrationStatsFunction.Arn
+        SectionStatsArn: !GetAtt SectionStatsFunction.Arn
+        StoreReportArn: !GetAtt StoreReportFunction.Arn
+      LoggingConfiguration:
+        Level: ERROR
+        IncludeExecutionData: true
+        Destinations:
+          - CloudWatchLogsLogGroup: { LogGroupArn: !GetAtt WorkflowLogs.Arn }
+
+  ReportingWorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: states.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt PrepareReportFunction.Arn
+                  - !GetAtt RegistrationStatsFunction.Arn
+                  - !GetAtt SectionStatsFunction.Arn
+                  - !GetAtt StoreReportFunction.Arn
+              # Log delivery actions do not support resource-level permissions.
+              - Effect: Allow
+                Resource: "*"
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+
+  # --------------------------------------------------------------- triggers
+  # Same pattern as events/registration-rule.json
+  RegistrationUploadedRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Start the registration workflow when a request file is uploaded
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        detail:
+          bucket:
+            name: [!Ref RequestsBucket]
+          object:
+            key: [{ wildcard: registrations/*.json }]
+      Targets:
+        - Id: registration-workflow
+          Arn: !Ref RegistrationWorkflow
+          RoleArn: !GetAtt EventRuleRole.Arn
+          DeadLetterConfig: { Arn: !GetAtt UndeliveredEventsQueue.Arn }
+
+  EventRuleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: events.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: states:StartExecution, Resource: !Ref RegistrationWorkflow }
+
+  # Same settings as events/report-schedule.json
+  ReportSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Start the reporting workflow every five minutes (demo interval)
+      State: !Ref ScheduleState
+      ScheduleExpression: rate(5 minutes)
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !Ref ReportingWorkflow
+        RoleArn: !GetAtt SchedulerRole.Arn
+        RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 240 }
+        DeadLetterConfig: { Arn: !GetAtt UndeliveredEventsQueue.Arn }
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: scheduler.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: access
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: states:StartExecution, Resource: !Ref ReportingWorkflow }
+              - { Effect: Allow, Action: sqs:SendMessage, Resource: !GetAtt UndeliveredEventsQueue.Arn }
+
+  # Events that could not start a workflow end up here instead of being lost.
+  UndeliveredEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  UndeliveredEventsQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref UndeliveredEventsQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt UndeliveredEventsQueue.Arn
+            Condition:
+              ArnEquals: { "aws:SourceArn": !GetAtt RegistrationUploadedRule.Arn }
+
+  # ------------------------------------------------------------- monitoring
+  FailedRegistrationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: At least one registration workflow failed for a technical reason
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - { Name: StateMachineArn, Value: !Ref RegistrationWorkflow }
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  RequestsBucket: { Value: !Ref RequestsBucket }
+  ReportsBucket: { Value: !Ref ReportsBucket }
+  RegistrationWorkflowArn: { Value: !Ref RegistrationWorkflow }
+  ReportingWorkflowArn: { Value: !Ref ReportingWorkflow }
+  FunctionLogGroup: { Value: !Ref FunctionLogs }
+  StudentsTable: { Value: !Ref Students }
+  SemestersTable: { Value: !Ref Semesters }
+  CoursesTable: { Value: !Ref Courses }
+  CourseSectionsTable: { Value: !Ref CourseSections }
+  AcademicHistoryTable: { Value: !Ref AcademicHistory }
+  RegistrationsTable: { Value: !Ref Registrations }
+  EnrolmentsTable: { Value: !Ref Enrolments }

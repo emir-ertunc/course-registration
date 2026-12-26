@@ -1,0 +1,5 @@
+boto3>=1.40
+moto[stepfunctions,dynamodb,s3]>=5.1
+pytest>=8
+PyYAML>=6
+cfn-lint>=1.40

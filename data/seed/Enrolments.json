@@ -1,0 +1,6 @@
+[
+  {"studentId": "STU-901", "enrolmentKey": "2026-FALL#COURSE#SE4475", "courseId": "SE4475", "sectionId": "01", "credits": 3, "timetable": [{"day": "TUE", "start": "13:00", "end": "15:30"}], "registrationId": "REG-SEED", "enrolledAt": "2026-09-01T08:00:00.000Z"},
+  {"studentId": "STU-901", "enrolmentKey": "2026-FALL#VERSION", "version": 1},
+  {"studentId": "STU-902", "enrolmentKey": "2026-FALL#COURSE#SE4475", "courseId": "SE4475", "sectionId": "01", "credits": 3, "timetable": [{"day": "TUE", "start": "13:00", "end": "15:30"}], "registrationId": "REG-SEED", "enrolledAt": "2026-09-01T08:00:00.000Z"},
+  {"studentId": "STU-902", "enrolmentKey": "2026-FALL#VERSION", "version": 1}
+]

@@ -1,0 +1,19 @@
+[
+  {"studentId": "STU-101", "name": "Deniz Aksoy", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-102", "name": "Mert Yalin", "status": "INACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-103", "name": "Ece Korkmaz", "status": "ACTIVE", "tuitionStatus": "OUTSTANDING", "outstandingAmount": 12500, "maxCredits": 18},
+  {"studentId": "STU-104", "name": "Baran Tuna", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-105", "name": "Selin Ergin", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-106", "name": "Kaan Oral", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-107", "name": "Derin Sezer", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-108", "name": "Arda Bilgin", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 6},
+  {"studentId": "STU-109", "name": "Lara Demirel", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-110", "name": "Tuna Kaplan", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-111", "name": "Nehir Acar", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-112", "name": "Bora Uslu", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-113", "name": "Ada Yildirim", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-114", "name": "Emre Soylu", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-115", "name": "Pelin Guney", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 6},
+  {"studentId": "STU-901", "name": "Can Ozturk", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18},
+  {"studentId": "STU-902", "name": "Ipek Sari", "status": "ACTIVE", "tuitionStatus": "PAID", "outstandingAmount": 0, "maxCredits": 18}
+]

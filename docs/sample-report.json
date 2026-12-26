@@ -1,0 +1,130 @@
+{
+  "reportGeneratedAt": "2026-12-26T13:26:57.654Z",
+  "semester": "2026-FALL",
+  "period": {
+    "start": "2026-09-01T00:00:00.000Z",
+    "end": "2026-12-26T13:26:55.603Z"
+  },
+  "registrations": {
+    "totalProcessed": 17,
+    "fullyApproved": 6,
+    "partiallyApproved": 5,
+    "rejected": 6,
+    "technicalFailures": 1,
+    "rejectedWithoutValidSemester": 1
+  },
+  "sections": [
+    {
+      "courseId": "CE3310",
+      "sectionId": "01",
+      "enrolled": 0,
+      "maxCapacity": 30,
+      "remaining": 30,
+      "occupancyPercent": 0.0,
+      "isFull": false
+    },
+    {
+      "courseId": "ENG4401",
+      "sectionId": "01",
+      "enrolled": 2,
+      "maxCapacity": 50,
+      "remaining": 48,
+      "occupancyPercent": 4.0,
+      "isFull": false
+    },
+    {
+      "courseId": "MATH2261",
+      "sectionId": "01",
+      "enrolled": 0,
+      "maxCapacity": 50,
+      "remaining": 50,
+      "occupancyPercent": 0.0,
+      "isFull": false
+    },
+    {
+      "courseId": "MATH2261",
+      "sectionId": "02",
+      "enrolled": 1,
+      "maxCapacity": 50,
+      "remaining": 49,
+      "occupancyPercent": 2.0,
+      "isFull": false
+    },
+    {
+      "courseId": "SE2230",
+      "sectionId": "01",
+      "enrolled": 1,
+      "maxCapacity": 30,
+      "remaining": 29,
+      "occupancyPercent": 3.3,
+      "isFull": false
+    },
+    {
+      "courseId": "SE3355",
+      "sectionId": "01",
+      "enrolled": 0,
+      "maxCapacity": 40,
+      "remaining": 40,
+      "occupancyPercent": 0.0,
+      "isFull": false
+    },
+    {
+      "courseId": "SE3355",
+      "sectionId": "02",
+      "enrolled": 1,
+      "maxCapacity": 40,
+      "remaining": 39,
+      "occupancyPercent": 2.5,
+      "isFull": false
+    },
+    {
+      "courseId": "SE4402",
+      "sectionId": "01",
+      "enrolled": 5,
+      "maxCapacity": 40,
+      "remaining": 35,
+      "occupancyPercent": 12.5,
+      "isFull": false
+    },
+    {
+      "courseId": "SE4410",
+      "sectionId": "01",
+      "enrolled": 1,
+      "maxCapacity": 1,
+      "remaining": 0,
+      "occupancyPercent": 100.0,
+      "isFull": true
+    },
+    {
+      "courseId": "SE4458",
+      "sectionId": "01",
+      "enrolled": 5,
+      "maxCapacity": 40,
+      "remaining": 35,
+      "occupancyPercent": 12.5,
+      "isFull": false
+    },
+    {
+      "courseId": "SE4475",
+      "sectionId": "01",
+      "enrolled": 2,
+      "maxCapacity": 2,
+      "remaining": 0,
+      "occupancyPercent": 100.0,
+      "isFull": true
+    },
+    {
+      "courseId": "SE4490",
+      "sectionId": "01",
+      "enrolled": 0,
+      "maxCapacity": 20,
+      "remaining": 20,
+      "occupancyPercent": 0.0,
+      "isFull": false
+    }
+  ],
+  "fullSections": [
+    "SE4410-01",
+    "SE4475-01"
+  ]
+}

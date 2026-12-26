@@ -1,0 +1,20 @@
+# secrets
+.env
+*.env
+credentials
+*_accessKeys.csv
+
+# build output
+build/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+.vscode/
+.idea/
+.DS_Store

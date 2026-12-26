@@ -1,0 +1,241 @@
+[
+  {
+    "id": "T1",
+    "title": "Valid registration request",
+    "file": "T01-valid.json",
+    "registrationId": "REG-1001",
+    "wave": 1,
+    "expected": {
+      "status": "APPROVED",
+      "items": {
+        "SE4458-01": "APPROVED",
+        "SE3355-02": "APPROVED",
+        "SE4402-01": "APPROVED"
+      },
+      "notificationStatus": "SENT"
+    }
+  },
+  {
+    "id": "T2",
+    "title": "Inactive student",
+    "file": "T02-inactive-student.json",
+    "registrationId": "REG-1002",
+    "wave": 1,
+    "expected": {
+      "status": "REJECTED",
+      "items": {
+        "SE4402-01": "REQUEST_REJECTED"
+      },
+      "reasons": [
+        "STUDENT_NOT_ELIGIBLE"
+      ]
+    }
+  },
+  {
+    "id": "T2b",
+    "title": "Unknown student",
+    "file": "T02b-unknown-student.json",
+    "registrationId": "REG-1022",
+    "wave": 1,
+    "expected": {
+      "status": "REJECTED",
+      "items": {
+        "SE4402-01": "REQUEST_REJECTED"
+      },
+      "reasons": [
+        "STUDENT_NOT_FOUND"
+      ]
+    }
+  },
+  {
+    "id": "T2c",
+    "title": "Invalid registration information",
+    "file": "T02c-invalid-request.json",
+    "registrationId": "REG-1023",
+    "wave": 1,
+    "expected": {
+      "status": "REJECTED",
+      "items": {},
+      "reasons": [
+        "INVALID_STUDENT_ID",
+        "INVALID_SEMESTER",
+        "INVALID_COURSES"
+      ]
+    }
+  },
+  {
+    "id": "T3",
+    "title": "Outstanding tuition payments",
+    "file": "T03-outstanding-tuition.json",
+    "registrationId": "REG-1003",
+    "wave": 1,
+    "expected": {
+      "status": "REJECTED",
+      "items": {
+        "SE4402-01": "REQUEST_REJECTED",
+        "ENG4401-01": "REQUEST_REJECTED"
+      },
+      "reasons": [
+        "OUTSTANDING_TUITION"
+      ]
+    }
+  },
+  {
+    "id": "T4",
+    "title": "Prerequisite not satisfied (SE2230 was failed)",
+    "file": "T04-missing-prerequisite.json",
+    "registrationId": "REG-1004",
+    "wave": 1,
+    "expected": {
+      "status": "PARTIALLY_APPROVED",
+      "items": {
+        "SE4458-01": "PREREQUISITE_NOT_MET",
+        "ENG4401-01": "APPROVED"
+      }
+    }
+  },
+  {
+    "id": "T5",
+    "title": "Course section without available capacity",
+    "file": "T05-full-section.json",
+    "registrationId": "REG-1005",
+    "wave": 1,
+    "expected": {
+      "status": "PARTIALLY_APPROVED",
+      "items": {
+        "SE4475-01": "SECTION_FULL",
+        "SE4402-01": "APPROVED"
+      }
+    }
+  },
+  {
+    "id": "T6",
+    "title": "Multiple courses, all evaluated",
+    "file": "T06-multiple-courses.json",
+    "registrationId": "REG-1006",
+    "wave": 1,
+    "expected": {
+      "status": "PARTIALLY_APPROVED",
+      "items": {
+        "SE4458-01": "APPROVED",
+        "SE4490-01": "PREREQUISITE_NOT_MET",
+        "SE9999-01": "COURSE_NOT_FOUND",
+        "SE4402-07": "SECTION_NOT_FOUND",
+        "MATH2261-02": "APPROVED"
+      }
+    }
+  },
+  {
+    "id": "T7",
+    "title": "Timetable conflict inside one request",
+    "file": "T07-conflict-in-request.json",
+    "registrationId": "REG-1007",
+    "wave": 1,
+    "expected": {
+      "status": "PARTIALLY_APPROVED",
+      "items": {
+        "SE4458-01": "APPROVED",
+        "MATH2261-01": "TIMETABLE_CONFLICT"
+      }
+    }
+  },
+  {
+    "id": "T7b",
+    "title": "Timetable conflict with an existing enrolment",
+    "file": "T07b-conflict-with-enrolment.json",
+    "registrationId": "REG-1027",
+    "wave": 2,
+    "expected": {
+      "status": "REJECTED",
+      "items": {
+        "MATH2261-01": "TIMETABLE_CONFLICT"
+      }
+    }
+  },
+  {
+    "id": "T8",
+    "title": "Maximum credit limit (6) exceeded",
+    "file": "T08-credit-limit.json",
+    "registrationId": "REG-1008",
+    "wave": 1,
+    "expected": {
+      "status": "PARTIALLY_APPROVED",
+      "items": {
+        "SE4458-01": "APPROVED",
+        "MATH2261-02": "CREDIT_LIMIT_EXCEEDED",
+        "SE4402-01": "APPROVED"
+      }
+    }
+  },
+  {
+    "id": "T9",
+    "title": "Temporary failure of the tuition check (2 times)",
+    "file": "T09-temporary-failure.json",
+    "registrationId": "REG-1009",
+    "wave": 1,
+    "expected": {
+      "status": "APPROVED",
+      "items": {
+        "SE4402-01": "APPROVED"
+      }
+    }
+  },
+  {
+    "id": "T10",
+    "title": "Permanent failure while enrolling",
+    "file": "T10-permanent-failure.json",
+    "registrationId": "REG-1010",
+    "wave": 1,
+    "expected": {
+      "status": "FAILED",
+      "items": {},
+      "failureError": "PermanentServiceError"
+    }
+  },
+  {
+    "id": "T10b",
+    "title": "Permanent failure of the notification",
+    "file": "T10b-notification-failure.json",
+    "registrationId": "REG-1030",
+    "wave": 1,
+    "expected": {
+      "status": "APPROVED",
+      "items": {
+        "ENG4401-01": "APPROVED"
+      },
+      "notificationStatus": "FAILED"
+    }
+  },
+  {
+    "id": "T11",
+    "title": "Duplicate of the T1 request",
+    "file": "T11-duplicate-of-T01.json",
+    "registrationId": "REG-1001",
+    "wave": 2,
+    "expected": {
+      "status": "APPROVED",
+      "items": {
+        "SE4458-01": "APPROVED",
+        "SE3355-02": "APPROVED",
+        "SE4402-01": "APPROVED"
+      },
+      "duplicateAttempts": 1
+    }
+  },
+  {
+    "id": "T12",
+    "title": "Enrolment and capacity are updated",
+    "file": "T12-capacity-update.json",
+    "registrationId": "REG-1012",
+    "wave": 1,
+    "expected": {
+      "status": "APPROVED",
+      "items": {
+        "SE2230-01": "APPROVED"
+      },
+      "enrolledCount": {
+        "SE2230-01": 1
+      }
+    }
+  }
+]
