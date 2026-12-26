@@ -207,6 +207,10 @@ There is a CloudWatch alarm for failed registration workflows.
   `INVALID_JSON`.
 - moto crashed on Windows in Parallel and Map states because of a very long timeout. There is a small
   workaround in `tests/conftest.py`.
+- The local tests failed about once in 20 runs. moto is not thread safe: when it cancels a transaction it puts back an
+  old copy of the table, so writes from other threads disappear. Sharing one boto3 resource between threads also broke
+  some queries. Now the tests make one DynamoDB call at a time and every simulated Lambda has its own resource. On AWS
+  this can't happen, because each running Lambda has its own process.
 - I first counted 22 state transitions for a request with 3 courses. The console shows 24 because the start
   and the end also count, so I corrected the costs.
 

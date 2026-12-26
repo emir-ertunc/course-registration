@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import json
+import queue
 import re
 import threading
 import time
@@ -12,10 +13,12 @@ import boto3
 import pytest
 import yaml
 from moto import mock_aws
+from moto.dynamodb.responses import DynamoHandler
 from moto.stepfunctions.parser.asl.component.state.exec.state_task import lambda_eval_utils
 
 import checks
 from common import DATA, TABLES
+from regcommon import db
 from seed import seed
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,6 +31,26 @@ ENV_NAMES = {"Students": "STUDENTS", "Semesters": "SEMESTERS", "Courses": "COURS
 _original_wait = threading.Event.wait
 threading.Event.wait = lambda self, timeout=None: _original_wait(
     self, None if timeout is None else min(timeout, threading.TIMEOUT_MAX))
+
+
+# moto is not thread safe: a cancelled transaction puts back an old copy of the whole table, and writes
+# of other threads get lost. Real DynamoDB calls are atomic, so only one call at a time here.
+_dynamodb_lock = threading.RLock()
+_original_call = DynamoHandler.call_action
+
+
+def _call_with_lock(self):
+    with _dynamodb_lock:
+        return _original_call(self)
+
+
+DynamoHandler.call_action = _call_with_lock
+
+
+# On AWS every running Lambda has its own boto3 resource. Sharing one between threads breaks queries.
+_running_lambda = threading.local()
+_create_lock = threading.Lock()
+db.dynamodb = lambda: _running_lambda.dynamodb
 
 
 class TemplateLoader(yaml.SafeLoader):
@@ -63,6 +86,18 @@ class FakeLambdaClient:
     def __init__(self, system):
         self.system = system
 
+    def _run(self, name, event):
+        try:
+            resource = self.system.idle_resources.get_nowait()
+        except queue.Empty:
+            with _create_lock:
+                resource = boto3.resource("dynamodb", region_name=REGION)
+        _running_lambda.dynamodb = resource
+        try:
+            return HANDLERS[name].handler(event, None)
+        finally:
+            self.system.idle_resources.put(resource)
+
     def invoke(self, FunctionName, Payload=b"{}", **_):
         name = FunctionName.split(":")[-1]
         self.system.calls.append(name)
@@ -71,7 +106,7 @@ class FakeLambdaClient:
             hook = self.system.before.get(name)
             if hook:
                 hook()
-            result = HANDLERS[name].handler(json.loads(Payload), None)
+            result = self._run(name, json.loads(Payload))
         except Exception as error:
             response["FunctionError"] = "Unhandled"
             result = {"errorType": type(error).__name__, "errorMessage": str(error)}
@@ -86,6 +121,7 @@ def snake(name):
 class System:
     def __init__(self):
         self.calls = []   # names of the invoked Lambda functions
+        self.idle_resources = queue.LifoQueue()
         self.before = {}  # {function name: callable}, used to create race conditions
         self.s3 = boto3.client("s3", region_name=REGION)
         self.sfn = boto3.client("stepfunctions", region_name=REGION)
@@ -149,12 +185,9 @@ def system(monkeypatch):
     for table, env in ENV_NAMES.items():
         monkeypatch.setenv(f"{env}_TABLE", table)
 
-    from regcommon import db
-    db.dynamodb.cache_clear()
     db.s3.cache_clear()
     with mock_aws(config={"stepfunctions": {"execute_state_machine": True}}):
         app = System()
         monkeypatch.setattr(lambda_eval_utils, "boto_client_for", lambda **_: FakeLambdaClient(app))
         yield app
-    db.dynamodb.cache_clear()
     db.s3.cache_clear()
