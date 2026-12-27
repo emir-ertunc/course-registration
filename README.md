@@ -3,7 +3,7 @@
 SE 4458 Assignment 3, Group B (University)
 
 Source code: https://github.com/emir-ertunc/course-registration
-Demo video: VIDEO_URL
+Demo video: https://drive.google.com/file/d/1yncPAVVkBpkkcByp_oCWmtMDUjK5QRfq/view?usp=sharing
 
 A student uploads a JSON file to S3 with the courses they want. EventBridge sees the file and
 starts a Step Functions workflow. The workflow checks the student and the courses, enrols the
